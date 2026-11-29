@@ -1109,6 +1109,12 @@ $('nbBanner').addEventListener('touchmove', e => {
 
 $('testBannerBtn').addEventListener('click', () => {
   showNotificationBanner(getPeerName(), '这是一条测试消息内容', imgMap.peer || '', true);
+});// 横幅点击进入聊天
+$('nbBanner').addEventListener('click', () => {
+  renderMsgs();
+  openPage('chatPage');
+  $('phone').classList.add('chat-open');
+  $('nbBanner').classList.remove('show');
 });
 // ===== 气泡文字自定义 =====
 function applyBubTexts() {
