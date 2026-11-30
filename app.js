@@ -191,12 +191,12 @@ let playing = false;
 function dcSyncPlayIcon() {
   const el = $('dcPlayIcon'); if (!el) return;
   el.innerHTML = playing
-    ? '<path d="M8 5l11 7-11 7z"/>'
-    : '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>';
+    ? '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'
+    : '<path d="M8 5l11 7-11 7z"/>';
 }
 $('dcPlay').onclick = () => {
   playing = !playing;
-  const cv = document.querySelector('#momentsPage .dc-cover, .dc-cover');
+  const cv = document.querySelector('.dc-cover');
   if (cv) cv.classList.toggle('spin', playing);
   dcSyncPlayIcon();
 };
@@ -223,6 +223,154 @@ $('openMoments').addEventListener('click', () => {
   $('phone').classList.add('chat-open');
   try { renderMoments(); } catch (e) { console.error(e); }
 });
+
+/* ===== 网易云 ===== */
+let mCurSong = null;
+
+document.querySelectorAll('.apps .app')[3].addEventListener('click', () => {
+  openPage('musicPage');
+  $('phone').classList.add('chat-open');
+  renderMusicPage();
+});
+
+function renderMusicPage() {
+  const saved = JSON.parse(ls.get('home_curSong') || 'null');
+  if (saved) {
+    $('mName').textContent = saved.name || '';
+    $('mArtist').textContent = saved.artist || '';
+    $('mCover').style.backgroundImage = saved.cover ? `url("${saved.cover}")` : '';
+    $('mPlayer').style.display = 'flex';
+    syncMPlayIcon(ls.get('home_playing') === '1');
+  }
+}
+
+$('mSearchInput').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const kw = $('mSearchInput').value.trim();
+  if (!kw) return;
+  window.open('https://music.163.com/#/search/m/?s=' + encodeURIComponent(kw), '_blank');
+});
+
+$('mPlayBtn').addEventListener('click', () => {
+  const on = ls.get('home_playing') !== '1';
+  ls.set('home_playing', on ? '1' : '0');
+  syncMPlayIcon(on);
+  updateChipStatus(on);
+});
+
+function syncMPlayIcon(on) {
+  const el = $('mPlayIcon'); if (!el) return;
+  el.innerHTML = on
+    ? '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'
+    : '<path d="M8 5l11 7-11 7z"/>';
+}
+
+function updateChipStatus(playing) {
+  const chip = document.querySelector('.chip');
+  if (!chip) return;
+  if (playing) {
+    chip.innerHTML = '🎧 <div class="wave"><i></i><i></i><i></i><i></i><i></i></div> 听歌中';
+  } else {
+    chip.innerHTML = '🎵 未放曲';
+  }
+  const song = JSON.parse(ls.get('home_curSong') || 'null');
+  const cover = song && song.cover ? song.cover : null;
+  if (cover) {
+    document.documentElement.style.setProperty('--cover', `url("${cover}")`);
+    imgMap.cover = cover;
+    ls.set(KEY.imgs, JSON.stringify(imgMap));
+  }
+  const dcTitle = $('dcTitle');
+  const dcSub = $('dcSub');
+  if (song) {
+    if (dcTitle) dcTitle.textContent = song.name || 'YOU MAKE ME SAD';
+    if (dcSub) dcSub.textContent = song.artist || 'LOVELY BOMB';
+  }
+  const cv = document.querySelector('.dc-cover');
+  if (cv) cv.classList.toggle('spin', playing);
+}
+
+// 手动设置当前歌曲
+$('mResultList').addEventListener('click', () => {});
+
+// 长按封面手动输入歌曲信息
+$('mCover') && $('mCover').addEventListener('click', () => {
+  const name = prompt('歌曲名', (JSON.parse(ls.get('home_curSong')||'null')||{}).name || '');
+  if (name === null) return;
+  const artist = prompt('歌手', (JSON.parse(ls.get('home_curSong')||'null')||{}).artist || '');
+  if (artist === null) return;
+  const song = { name: name.trim(), artist: artist.trim(), cover: (JSON.parse(ls.get('home_curSong')||'null')||{}).cover || '' };
+  ls.set('home_curSong', JSON.stringify(song));
+  $('mName').textContent = song.name;
+  $('mArtist').textContent = song.artist;
+  $('mPlayer').style.display = 'flex';
+  updateChipStatus(ls.get('home_playing') === '1');
+});
+
+$('mSearchInput').addEventListener('keydown', async e => {
+  if (e.key !== 'Enter') return;
+  const kw = e.target.value.trim();
+  if (!kw) return;
+  const box = $('mResultList');
+  box.innerHTML = '<div class="search-empty">搜索中...</div>';
+  try {
+    const r = await fetch(`${NCM_API}/search?keywords=${encodeURIComponent(kw)}&limit=30`);
+    const d = await r.json();
+    const list = (d.result && d.result.songs) || [];
+    if (!list.length) { box.innerHTML = '<div class="search-empty">没有结果</div>'; return; }
+    box.innerHTML = list.map(s => `
+      <div class="m-song" data-id="${s.id}">
+        <img src="">
+        <div>
+          <b>${esc(s.name)}</b>
+          <span>${esc((s.artists||s.ar||[]).map(a=>a.name).join(' / '))}</span>
+        </div>
+      </div>`).join('');
+    box.querySelectorAll('.m-song').forEach(el => {
+      el.addEventListener('click', () => playSong(list.find(x => String(x.id) === el.dataset.id)));
+    });
+  } catch (err) {
+    box.innerHTML = '<div class="search-empty">连不上后端，请确认 127.0.0.1:3000 已启动</div>';
+  }
+});
+
+async function playSong(song) {
+  if (!song) return;
+  const id = song.id;
+  try {
+    const r = await fetch(`${NCM_API}/song/url?id=${id}`);
+    const d = await r.json();
+    const url = d.data && d.data[0] && d.data[0].url;
+    if (!url) return showToast('这首歌没有播放地址');
+    mCurSong = song;
+    $('mName').textContent = song.name;
+    $('mArtist').textContent = (song.artists||song.ar||[]).map(a=>a.name).join(' / ');
+    const cover = (song.album && song.album.picUrl) || (song.al && song.al.picUrl) || '';
+    $('mCover').style.backgroundImage = cover ? `url("${cover}")` : '';
+    $('mPlayer').style.display = 'flex';
+    const a = $('mAudio');
+    a.src = url;
+    a.play();
+    syncMPlayIcon(true);
+  } catch {
+    showToast('播放失败，检查后端');
+  }
+}
+
+function syncMPlayIcon(on) {
+  $('mPlayIcon').innerHTML = on
+    ? '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'
+    : '<path d="M8 5l11 7-11 7z"/>';
+}
+
+$('mPlayBtn').addEventListener('click', () => {
+  const a = $('mAudio');
+  if (a.paused) { a.play(); syncMPlayIcon(true); }
+  else { a.pause(); syncMPlayIcon(false); }
+});
+
+$('mAudio').addEventListener('ended', () => syncMPlayIcon(false));
+
 
 const dockItems = [...document.querySelectorAll('.dock .dicon')];
 function setNav(i) { dockItems.forEach((d,k) => d.classList.toggle('active', k === i)); }
@@ -1656,4 +1804,7 @@ setInterval(() => {
     if (Date.now() - moData.lastPeerPost > 60000) peerPublishMoment();
   }
 }, 120000);
+// 恢复听歌状态
+updateChipStatus(ls.get('home_playing') === '1');
+renderMusicPage();
 

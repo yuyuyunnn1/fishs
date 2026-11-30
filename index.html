@@ -493,6 +493,34 @@
     </div>
   </div>
 
+  <!-- ===== 网易云播放器页 ===== -->
+  <div class="page" id="musicPage" style="background:#f7f7f7">
+    <div class="p-head">
+      <button class="back" data-close="musicPage">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h3>网易云</h3>
+    </div>
+    <div class="p-body" style="padding-top:8px">
+      <div class="cl-search" style="margin:0 0 14px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="mSearchInput" placeholder="搜索歌曲 / 歌手">
+      </div>
+      <div id="mResultList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="m-player" id="mPlayer" style="display:none">
+      <div class="m-cover" id="mCover"></div>
+      <div class="m-info">
+        <div class="m-name" id="mName"></div>
+        <div class="m-artist" id="mArtist"></div>
+      </div>
+      <button class="m-btn" id="mPlayBtn">
+        <svg id="mPlayIcon" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
+      </button>
+    </div>
+    <audio id="mAudio"></audio>
+  </div>
+
   <input type="file" id="filePicker" accept="image/*" style="display:none">
   <input type="file" id="bgPicker" accept="image/*" style="display:none">
   <input type="file" id="importPicker" accept=".json,.txt" style="display:none">

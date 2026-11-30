@@ -742,7 +742,7 @@ input, textarea, select {
   width: 84px; height: 84px; border-radius: 20px;
   background: var(--cover) center / cover; background-color: #fff;
 }
-.dc-cover.spin { animation: spin 6s linear infinite; }
+.dc-cover.spin { animation: none; }
 .dc-note {
   position: absolute; right: -6px; bottom: -6px;
   width: 28px; height: 28px; border-radius: 9px;
