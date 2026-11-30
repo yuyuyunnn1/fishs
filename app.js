@@ -98,6 +98,48 @@ function applyImgs() {
 }
 applyImgs();
 
+/* ===== U WIDGETS ===== */
+const UW_KEY = 'home_uWidgets';
+let uData = JSON.parse(ls.get(UW_KEY) || 'null') || {
+  L: { ava:'', text:'所以我出现了' },
+  R: { ava:'', text:'我許願天使降臨' }
+};
+function saveU() { ls.set(UW_KEY, JSON.stringify(uData)); }
+
+function renderU() {
+  const box = $('uChat');
+  if (!box) return;
+  box.innerHTML = ['L','R'].map(side => {
+    const d = uData[side] || {ava:'', text:''};
+    return `
+      <div class="u-line ${side === 'R' ? 'r' : ''}" style="${side === 'R' ? 'margin-top:-10px' : ''}">
+        <div class="u-ava" data-side="${side}"
+             style="${d.ava ? `background-image:url('${d.ava}')` : ''}"></div>
+        <div class="u-bub" contenteditable="true" data-side="${side}"
+             data-ph="输入文字">${esc(d.text || '')}</div>
+      </div>`;
+  }).join('');
+
+  box.querySelectorAll('.u-ava').forEach(el => {
+    el.addEventListener('click', () => {
+      currentImgTarget = 'u_' + el.dataset.side;
+      $('filePicker').click();
+    });
+  });
+
+  box.querySelectorAll('.u-bub').forEach(el => {
+    el.addEventListener('blur', () => {
+      const side = el.dataset.side;
+      uData[side].text = el.textContent.trim();
+      saveU();
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+    });
+  });
+}
+renderU();
+
 function compressImage(file, maxSide, cb) {
   const reader = new FileReader();
   reader.onload = ev => {
@@ -122,9 +164,15 @@ $('filePicker').addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file || !currentImgTarget) return;
   compressImage(file, 1280, data => {
-    imgMap[currentImgTarget] = data;
-    ls.set(KEY.imgs, JSON.stringify(imgMap));
-    applyImgs();
+    if (currentImgTarget === 'u_L' || currentImgTarget === 'u_R') {
+      const side = currentImgTarget.slice(2);
+      uData[side].ava = data;
+      saveU(); renderU();
+    } else {
+      imgMap[currentImgTarget] = data;
+      ls.set(KEY.imgs, JSON.stringify(imgMap));
+      applyImgs();
+    }
   });
   e.target.value = '';
 });
@@ -1608,10 +1656,4 @@ setInterval(() => {
     if (Date.now() - moData.lastPeerPost > 60000) peerPublishMoment();
   }
 }, 120000);
-/* ===== 航班卡自定义 ===== */
-['flCodeA','flCityA','flTimeA','flCodeB','flCityB','flTimeB'].forEach(id => {
-  const el = $(id); if (!el) return;
-  const saved = ls.get('home_' + id);
-  if (saved !== null) el.textContent = saved;
-  el.addEventListener('blur', () => ls.set('home_' + id, el.textContent.trim()));
-});
+
