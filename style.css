@@ -277,7 +277,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px;
 
 /* 聊天头部缩小 */
 .c-head { padding: 44px 14px 10px; gap: 10px; }
-.c-ava { width: 36px; height: 36px; }
+.c-ava { width: 36px; height: 36px; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.row.peer .ava { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .c-title b { font-size: 17px; }
 .c-title span { font-size: 10px; letter-spacing: 2px; margin-top: 2px; }
 .c-btn { width: 30px; height: 30px; }
@@ -851,3 +852,73 @@ input, textarea, select {
   .u-ava { width: 40px; height: 40px; border-radius: 12px; }
   .u-bub { font-size: 13px; padding: 10px 16px; }
 }
+/* ===== 本地音乐库 ===== */
+.m-player {
+  position: sticky; bottom: 0;
+  display: flex; align-items: center; gap: 12px;
+  background: #fff; border-top: 1px solid #f0f0f0;
+  padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px);
+  z-index: 10;
+}
+.m-cover {
+  width: 46px; height: 46px; border-radius: 12px;
+  background: #e5e5e5 center / cover; flex-shrink: 0;
+  cursor: pointer; overflow: hidden;
+}
+.m-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.m-info { flex: 1; min-width: 0; }
+.m-name  { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-artist{ font-size: 12px; color: #999; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-btn {
+  width: 42px; height: 42px; border-radius: 50%;
+  background: #111; border: none; cursor: pointer;
+  display: grid; place-items: center; flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+.m-btn svg { width: 18px; height: 18px; fill: #fff; }
+
+/* 歌曲列表 */
+.m-song {
+  display: flex; align-items: center; gap: 12px;
+  background: #fff; border-radius: 16px; padding: 10px 14px;
+  cursor: pointer; transition: background .15s;
+}
+.m-song:active { background: #f4f4f4; }
+.m-song-cover {
+  width: 46px; height: 46px; border-radius: 12px;
+  background: #e5e5e5 center / cover; flex-shrink: 0; overflow: hidden;
+}
+.m-song-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.m-song-info { flex: 1; min-width: 0; }
+.m-song-info b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-song-info span { font-size: 12px; color: #999; }
+.m-song.playing { background: #f0f0f0; }
+.m-song.playing b { color: #111; }
+.m-song-del {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #f3f3f3; border: none; cursor: pointer;
+  display: grid; place-items: center; flex-shrink: 0; color: #aaa; font-size: 16px;
+}
+.m-song-edit {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #f3f3f3; border: none; cursor: pointer;
+  display: grid; place-items: center; flex-shrink: 0; color: #888; font-size: 13px;
+}
+.m-upload-btn {
+  width: 100%; height: 48px; border: 2px dashed #ddd; border-radius: 16px;
+  background: #fafafa; color: #aaa; font-size: 14px; cursor: pointer;
+  font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-bottom: 14px; transition: border-color .15s, background .15s;
+}
+.m-upload-btn:active { background: #f0f0f0; border-color: #bbb; }
+
+/* 网易云连接卡片 */
+.ncm-box { background: #fff; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.05); }
+.ncm-row { display: flex; gap: 8px; align-items: center; }
+.ncm-inp { flex: 1; min-width: 0; height: 40px; border: 1px solid #e6e6e6; border-radius: 12px; background: #f4f4f4; padding: 0 12px; font-size: 14px; outline: none; font-family: inherit; }
+.ncm-btn { height: 40px; padding: 0 14px; border: none; border-radius: 12px; background: #111; color: #fff; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.ncm-btn.ghost { background: #f2f2f2; color: #111; }
+.ncm-tip { font-size: 12px; color: #888; text-align: center; }
+.ncm-qr { text-align: center; padding: 6px 0; }
+.ncm-qr img { width: 170px; height: 170px; border-radius: 12px; }
+#ncmList { display: flex; flex-direction: column; gap: 8px; }

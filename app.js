@@ -207,10 +207,15 @@ dcSyncPlayIcon();
 function openPage(id)  { $(id).classList.add('open'); }
 function closePage(id) { $(id).classList.remove('open'); }
 
+function syncDockHidden() {
+  const hide = ['chatPage', 'momentsPage', 'musicPage'].some(id => $(id).classList.contains('open'));
+  $('phone').classList.toggle('chat-open', hide);
+}
+
 document.querySelectorAll('[data-close]').forEach(btn => {
   btn.addEventListener('click', () => {
     closePage(btn.dataset.close);
-    $('phone').classList.remove('chat-open');
+    syncDockHidden();
     setNav(0);
   });
 });
@@ -224,155 +229,503 @@ $('openMoments').addEventListener('click', () => {
   try { renderMoments(); } catch (e) { console.error(e); }
 });
 
-/* ===== 网易云 ===== */
-let mCurSong = null;
+/* ===== 本地音乐库 ===== */
+const MUSIC_META_KEY = 'home_musicList';
+const MUSIC_CUR_KEY = 'home_curSong';
+let mSongs = JSON.parse(ls.get(MUSIC_META_KEY) || '[]');
+let mCurSong = JSON.parse(ls.get(MUSIC_CUR_KEY) || 'null');
+const mBlobCache = new Map(); // id -> ObjectURL
+let mDBPromise = null;
 
-document.querySelectorAll('.apps .app')[3].addEventListener('click', () => {
-  openPage('musicPage');
-  $('phone').classList.add('chat-open');
-  renderMusicPage();
-});
-
-function renderMusicPage() {
-  const saved = JSON.parse(ls.get('home_curSong') || 'null');
-  if (saved) {
-    $('mName').textContent = saved.name || '';
-    $('mArtist').textContent = saved.artist || '';
-    $('mCover').style.backgroundImage = saved.cover ? `url("${saved.cover}")` : '';
-    $('mPlayer').style.display = 'flex';
-    syncMPlayIcon(ls.get('home_playing') === '1');
-  }
+function openMusicDB() {
+  if (mDBPromise) return mDBPromise;
+  mDBPromise = new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('no indexedDB'));
+    const req = indexedDB.open('home_music_db', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return mDBPromise;
 }
 
-$('mSearchInput').addEventListener('keydown', e => {
-  if (e.key !== 'Enter') return;
-  const kw = $('mSearchInput').value.trim();
-  if (!kw) return;
-  window.open('https://music.163.com/#/search/m/?s=' + encodeURIComponent(kw), '_blank');
-});
+async function saveMusicBlob(id, blob) {
+  const db = await openMusicDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').put(blob, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
 
-$('mPlayBtn').addEventListener('click', () => {
-  const on = ls.get('home_playing') !== '1';
-  ls.set('home_playing', on ? '1' : '0');
-  syncMPlayIcon(on);
-  updateChipStatus(on);
-});
+async function getMusicBlob(id) {
+  const db = await openMusicDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('files', 'readonly');
+    const req = tx.objectStore('files').get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function deleteMusicBlob(id) {
+  const db = await openMusicDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function saveMusicMeta() {
+  ls.set(MUSIC_META_KEY, JSON.stringify(mSongs));
+}
 
 function syncMPlayIcon(on) {
-  const el = $('mPlayIcon'); if (!el) return;
+  const el = $('mPlayIcon');
+  if (!el) return;
   el.innerHTML = on
     ? '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'
     : '<path d="M8 5l11 7-11 7z"/>';
 }
 
-function updateChipStatus(playing) {
+function updateChipStatus(isPlaying) {
   const chip = document.querySelector('.chip');
-  if (!chip) return;
-  if (playing) {
-    chip.innerHTML = '🎧 <div class="wave"><i></i><i></i><i></i><i></i><i></i></div> 听歌中';
-  } else {
-    chip.innerHTML = '🎵 未放曲';
+  if (chip) {
+    chip.innerHTML = isPlaying
+      ? '🎧 <div class="wave"><i></i><i></i><i></i><i></i><i></i></div> 听歌中'
+      : '🎵 未放曲';
   }
-  const song = JSON.parse(ls.get('home_curSong') || 'null');
+  const song = mCurSong || JSON.parse(ls.get(MUSIC_CUR_KEY) || 'null');
   const cover = song && song.cover ? song.cover : null;
   if (cover) {
     document.documentElement.style.setProperty('--cover', `url("${cover}")`);
     imgMap.cover = cover;
     ls.set(KEY.imgs, JSON.stringify(imgMap));
   }
-  const dcTitle = $('dcTitle');
-  const dcSub = $('dcSub');
   if (song) {
-    if (dcTitle) dcTitle.textContent = song.name || 'YOU MAKE ME SAD';
-    if (dcSub) dcSub.textContent = song.artist || 'LOVELY BOMB';
+    if ($('dcTitle')) $('dcTitle').textContent = song.name || 'YOU MAKE ME SAD';
+    if ($('dcSub')) $('dcSub').textContent = song.artist || 'LOVELY BOMB';
   }
   const cv = document.querySelector('.dc-cover');
-  if (cv) cv.classList.toggle('spin', playing);
+  if (cv) cv.classList.toggle('spin', !!isPlaying);
 }
 
-// 手动设置当前歌曲
-$('mResultList').addEventListener('click', () => {});
-
-// 长按封面手动输入歌曲信息
-$('mCover') && $('mCover').addEventListener('click', () => {
-  const name = prompt('歌曲名', (JSON.parse(ls.get('home_curSong')||'null')||{}).name || '');
-  if (name === null) return;
-  const artist = prompt('歌手', (JSON.parse(ls.get('home_curSong')||'null')||{}).artist || '');
-  if (artist === null) return;
-  const song = { name: name.trim(), artist: artist.trim(), cover: (JSON.parse(ls.get('home_curSong')||'null')||{}).cover || '' };
-  ls.set('home_curSong', JSON.stringify(song));
-  $('mName').textContent = song.name;
-  $('mArtist').textContent = song.artist;
-  $('mPlayer').style.display = 'flex';
-  updateChipStatus(ls.get('home_playing') === '1');
-});
-
-$('mSearchInput').addEventListener('keydown', async e => {
-  if (e.key !== 'Enter') return;
-  const kw = e.target.value.trim();
-  if (!kw) return;
-  const box = $('mResultList');
-  box.innerHTML = '<div class="search-empty">搜索中...</div>';
-  try {
-    const r = await fetch(`${NCM_API}/search?keywords=${encodeURIComponent(kw)}&limit=30`);
-    const d = await r.json();
-    const list = (d.result && d.result.songs) || [];
-    if (!list.length) { box.innerHTML = '<div class="search-empty">没有结果</div>'; return; }
-    box.innerHTML = list.map(s => `
-      <div class="m-song" data-id="${s.id}">
-        <img src="">
-        <div>
-          <b>${esc(s.name)}</b>
-          <span>${esc((s.artists||s.ar||[]).map(a=>a.name).join(' / '))}</span>
-        </div>
-      </div>`).join('');
-    box.querySelectorAll('.m-song').forEach(el => {
-      el.addEventListener('click', () => playSong(list.find(x => String(x.id) === el.dataset.id)));
-    });
-  } catch (err) {
-    box.innerHTML = '<div class="search-empty">连不上后端，请确认 127.0.0.1:3000 已启动</div>';
+function renderMusicList() {
+  const box = $('mSongList');
+  if (!box) return;
+  if (!mSongs.length) {
+    box.innerHTML = '<div class="empty">还没有上传音乐</div>';
+    return;
   }
-});
+  const curId = mCurSong ? mCurSong.id : null;
+  box.innerHTML = mSongs.map((s, idx) => `
+    <div class="m-song${s.id === curId ? ' playing' : ''}" onclick="playLocalSong('${s.id}')">
+      <div class="m-song-cover" style="${s.cover ? `background-image:url('${s.cover}')` : ''}"></div>
+      <div class="m-song-info">
+        <b>${esc(s.name || '未知歌曲')}</b>
+        <span>${esc(s.artist || '未知歌手')}</span>
+      </div>
+      <button class="m-song-edit" onclick="event.stopPropagation();editLocalSong(${idx})">✎</button>
+      <button class="m-song-del" onclick="event.stopPropagation();delLocalSong('${s.id}')">×</button>
+    </div>
+  `).join('');
+}
 
-async function playSong(song) {
-  if (!song) return;
-  const id = song.id;
-  try {
-    const r = await fetch(`${NCM_API}/song/url?id=${id}`);
-    const d = await r.json();
-    const url = d.data && d.data[0] && d.data[0].url;
-    if (!url) return showToast('这首歌没有播放地址');
-    mCurSong = song;
-    $('mName').textContent = song.name;
-    $('mArtist').textContent = (song.artists||song.ar||[]).map(a=>a.name).join(' / ');
-    const cover = (song.album && song.album.picUrl) || (song.al && song.al.picUrl) || '';
-    $('mCover').style.backgroundImage = cover ? `url("${cover}")` : '';
-    $('mPlayer').style.display = 'flex';
+function renderMusicPage() {
+  renderMusicList();
+  const saved = mCurSong || JSON.parse(ls.get(MUSIC_CUR_KEY) || 'null');
+  if (saved) {
+    mCurSong = saved;
+    if ($('mName')) $('mName').textContent = saved.name || '—';
+    if ($('mArtist')) $('mArtist').textContent = saved.artist || '—';
+    if ($('mCover')) $('mCover').style.backgroundImage = saved.cover ? `url("${saved.cover}")` : '';
+    if ($('mPlayer')) $('mPlayer').style.display = 'flex';
     const a = $('mAudio');
-    a.src = url;
-    a.play();
-    syncMPlayIcon(true);
-  } catch {
-    showToast('播放失败，检查后端');
+    syncMPlayIcon(a ? !a.paused : false);
   }
 }
 
-function syncMPlayIcon(on) {
-  $('mPlayIcon').innerHTML = on
-    ? '<rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/>'
-    : '<path d="M8 5l11 7-11 7z"/>';
-}
-
-$('mPlayBtn').addEventListener('click', () => {
+window.playLocalSong = async id => {
+  const song = mSongs.find(x => x.id === id);
+  if (!song) return;
+  let url = mBlobCache.get(id);
+  if (!url) {
+    try {
+      const blob = await getMusicBlob(id);
+      if (!blob) return showToast('找不到音频文件，请重新上传');
+      url = URL.createObjectURL(blob);
+      mBlobCache.set(id, url);
+    } catch {
+      return showToast('读取音频失败');
+    }
+  }
+  mCurSong = song;
+  ls.set(MUSIC_CUR_KEY, JSON.stringify(song));
+  if ($('mName')) $('mName').textContent = song.name || '—';
+  if ($('mArtist')) $('mArtist').textContent = song.artist || '—';
+  if ($('mCover')) $('mCover').style.backgroundImage = song.cover ? `url("${song.cover}")` : '';
+  if ($('mPlayer')) $('mPlayer').style.display = 'flex';
   const a = $('mAudio');
-  if (a.paused) { a.play(); syncMPlayIcon(true); }
-  else { a.pause(); syncMPlayIcon(false); }
+  if (a) {
+    if (a.src !== url) a.src = url;
+    try {
+      await a.play();
+      ls.set('home_playing', '1');
+      syncMPlayIcon(true);
+      updateChipStatus(true);
+    } catch {
+      syncMPlayIcon(false);
+      updateChipStatus(false);
+      showToast('播放被拦截，请再点一下播放键');
+    }
+  }
+  renderMusicList();
+};
+
+window.editLocalSong = idx => {
+  const s = mSongs[idx];
+  if (!s) return;
+  const name = prompt('歌曲名', s.name || '');
+  if (name === null) return;
+  const artist = prompt('歌手', s.artist || '');
+  if (artist === null) return;
+  s.name = name.trim() || s.name;
+  s.artist = artist.trim() || '未知歌手';
+  saveMusicMeta();
+  if (mCurSong && mCurSong.id === s.id) {
+    mCurSong = s;
+    ls.set(MUSIC_CUR_KEY, JSON.stringify(s));
+    if ($('mName')) $('mName').textContent = s.name;
+    if ($('mArtist')) $('mArtist').textContent = s.artist;
+    updateChipStatus($('mAudio') && !$('mAudio').paused);
+  }
+  renderMusicList();
+};
+
+window.delLocalSong = async id => {
+  if (!confirm('删除这首歌曲？')) return;
+  mSongs = mSongs.filter(x => x.id !== id);
+  saveMusicMeta();
+  const url = mBlobCache.get(id);
+  if (url) { URL.revokeObjectURL(url); mBlobCache.delete(id); }
+  try { await deleteMusicBlob(id); } catch {}
+  if (mCurSong && mCurSong.id === id) {
+    mCurSong = null;
+    ls.set(MUSIC_CUR_KEY, 'null');
+    ls.set('home_playing', '0');
+    const a = $('mAudio');
+    if (a) { a.pause(); a.removeAttribute('src'); }
+    if ($('mPlayer')) $('mPlayer').style.display = 'none';
+    syncMPlayIcon(false);
+    updateChipStatus(false);
+  }
+  renderMusicList();
+  showToast('已删除')
+  };
+document.querySelectorAll('.apps .app')[3].addEventListener('click', () => {
+  openPage('musicPage');
+  $('phone').classList.add('chat-open');
+  renderMusicPage();
 });
 
-$('mAudio').addEventListener('ended', () => syncMPlayIcon(false));
+if ($('mFilePicker')) {
+  $('mFilePicker').addEventListener('change', async e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    let added = 0;
+    let persistFailed = false;
+    for (const file of files) {
+      const id = 'song_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      const rawName = (file.name || '未命名').replace(/\.[^.]+$/, '');
+      const parts = rawName.split(/\s*[-–—]\s*/);
+      const artist = parts.length >= 2 ? parts[0].trim() : '本地音乐';
+      const name = parts.length >= 2 ? parts.slice(1).join(' - ').trim() : rawName.trim();
+      const song = { id, name: name || '未知歌曲', artist: artist || '本地音乐', cover: '' };
+      try {
+        await saveMusicBlob(id, file);
+      } catch {
+        persistFailed = true;
+      }
+      mBlobCache.set(id, URL.createObjectURL(file));
+      mSongs.push(song);
+      added++;
+    }
+    saveMusicMeta();
+    renderMusicList();
+    e.target.value = '';
+    if (persistFailed) {
+      showToast(`已导入 ${added} 首（当前环境仅限本次打开播放）`);
+    } else {
+      showToast(`已上传 ${added} 首歌曲`);
+    }
+  });
+}
 
+if ($('mPlayBtn')) {
+  $('mPlayBtn').addEventListener('click', async () => {
+    const a = $('mAudio');
+    if (!a) return;
+    if (!a.src) {
+      if (mCurSong && mSongs.some(x => x.id === mCurSong.id)) {
+        await window.playLocalSong(mCurSong.id);
+      } else if (mSongs.length) {
+        await window.playLocalSong(mSongs[0].id);
+      } else {
+        showToast('请先上传音乐文件');
+      }
+      return;
+    }
+    if (a.paused) {
+      try {
+        await a.play();
+        ls.set('home_playing', '1');
+        syncMPlayIcon(true);
+        updateChipStatus(true);
+      } catch {
+        showToast('播放失败');
+      }
+    } else {
+      a.pause();
+      ls.set('home_playing', '0');
+      syncMPlayIcon(false);
+      updateChipStatus(false);
+    }
+  });
+}
 
-const dockItems = [...document.querySelectorAll('.dock .dicon')];
+if ($('mAudio')) {
+  $('mAudio').addEventListener('ended', () => {
+    const idx = mCurSong ? mSongs.findIndex(x => x.id === mCurSong.id) : -1;
+    if (mSongs.length && idx >= 0) {
+      const next = mSongs[(idx + 1) % mSongs.length];
+      window.playLocalSong(next.id);
+    } else {
+      ls.set('home_playing', '0');
+      syncMPlayIcon(false);
+      updateChipStatus(false);
+    }
+  });
+}
+
+if ($('mCover')) {
+  $('mCover').addEventListener('click', () => {
+    if (!mCurSong) return;
+    const idx = mSongs.findIndex(x => x.id === mCurSong.id);
+    if (idx >= 0) window.editLocalSong(idx);
+  });
+}
+
+/* ===== 网易云 API 对接 ===== */
+const NCM_API_KEY = 'home_ncmApi';
+const NCM_COOKIE_KEY = 'home_ncmCookie';
+const NCM_USER_KEY = 'home_ncmUser';
+let ncmQrTimer = null;
+let ncmTrackCache = [];
+
+function getNcmApi() {
+  return (ls.get(NCM_API_KEY) || 'http://localhost:3000').replace(/\/+$/, '');
+}
+function getNcmCookie() {
+  return ls.get(NCM_COOKIE_KEY) || '';
+}
+function ncmUrl(path, params = {}) {
+  const qs = new URLSearchParams(params);
+  const ck = getNcmCookie();
+  if (ck && !qs.has('cookie')) qs.set('cookie', ck);
+  qs.set('timestamp', Date.now());
+  return `${getNcmApi()}${path}?${qs.toString()}`;
+}
+function syncNcmUI() {
+  if ($('ncmApiInput')) $('ncmApiInput').value = getNcmApi();
+  if ($('ncmStatus')) {
+    const user = ls.get(NCM_USER_KEY);
+    $('ncmStatus').textContent = user ? `已登录：${user}` : '未登录（不登录也能搜歌播放）';
+  }
+}
+syncNcmUI();
+
+if ($('ncmSaveApiBtn')) {
+  $('ncmSaveApiBtn').addEventListener('click', () => {
+    const v = ($('ncmApiInput').value || '').trim().replace(/\/+$/, '');
+    if (!v) return showToast('请输入 API 地址');
+    ls.set(NCM_API_KEY, v);
+    showToast('API 地址已保存');
+  });
+}
+
+if ($('ncmLoginBtn')) {
+  $('ncmLoginBtn').addEventListener('click', async () => {
+    if (ncmQrTimer) { clearInterval(ncmQrTimer); ncmQrTimer = null; }
+    const box = $('ncmQrBox');
+    const st = $('ncmStatus');
+    box.style.display = 'block';
+    box.innerHTML = '正在获取二维码...';
+    try {
+      const kRes = await fetch(ncmUrl('/login/qr/key'));
+      const kData = await kRes.json();
+      const key = kData.data && kData.data.unikey;
+      if (!key) throw new Error('no key');
+
+      const cRes = await fetch(ncmUrl('/login/qr/create', { key, qrimg: 'true' }));
+      const cData = await cRes.json();
+      const img = cData.data && cData.data.qrimg;
+      if (!img) throw new Error('no qrimg');
+
+      box.innerHTML = `<img src="${img}" alt="扫码登录"><div class="ncm-tip">用网易云 App 扫码</div>`;
+      st.textContent = '等待扫码...';
+
+      ncmQrTimer = setInterval(async () => {
+        try {
+          const chk = await (await fetch(ncmUrl('/login/qr/check', { key }))).json();
+          if (chk.code === 800) {
+            clearInterval(ncmQrTimer); ncmQrTimer = null;
+            st.textContent = '二维码已过期，请重新点击扫码登录';
+          } else if (chk.code === 802) {
+            st.textContent = '已扫码，请在手机上确认';
+          } else if (chk.code === 803) {
+            clearInterval(ncmQrTimer); ncmQrTimer = null;
+            ls.set(NCM_COOKIE_KEY, chk.cookie || '');
+            box.style.display = 'none';
+            box.innerHTML = '';
+            let nick = '网易云用户';
+            try {
+              const acc = await (await fetch(ncmUrl('/user/account'))).json();
+              if (acc.profile && acc.profile.nickname) nick = acc.profile.nickname;
+              if (acc.profile && acc.profile.userId) ls.set('home_ncmUid', String(acc.profile.userId));
+            } catch {}
+            ls.set(NCM_USER_KEY, nick);
+            syncNcmUI();
+            showToast('登录成功');
+          }
+        } catch {}
+      }, 2500);
+    } catch {
+      box.style.display = 'none';
+      st.textContent = '连不上后端，请检查 API 地址和 Termux 是否在运行';
+    }
+  });
+}
+
+const dockItems = [...document.querySelectorAll('.dock .dicon')];function renderNcmSongs(list) {
+  ncmTrackCache = list || [];
+  const box = $('ncmList');
+  if (!box) return;
+  if (!ncmTrackCache.length) {
+    box.innerHTML = '<div class="ncm-tip">没有找到歌曲</div>';
+    return;
+  }
+  box.innerHTML = ncmTrackCache.map((s, idx) => {
+    const ar = (s.ar || s.artists || []).map(a => a.name).join(' / ');
+    const cover = (s.al && s.al.picUrl) || (s.album && s.album.picUrl) || '';
+    return `
+      <div class="m-song" onclick="playNcmSong(${idx})">
+        <div class="m-song-cover" style="${cover ? `background-image:url('${cover}')` : ''}"></div>
+        <div class="m-song-info">
+          <b>${esc(s.name || '未知歌曲')}</b>
+          <span>${esc(ar || '未知歌手')}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+window.playNcmSong = async idx => {
+  const s = ncmTrackCache[idx];
+  if (!s) return;
+  try {
+    let url = '';
+    const r1 = await (await fetch(ncmUrl('/song/url/v1', { id: s.id, level: 'standard' }))).json();
+    url = r1.data && r1.data[0] && r1.data[0].url;
+    if (!url) {
+      const r2 = await (await fetch(ncmUrl('/song/url', { id: s.id }))).json();
+      url = r2.data && r2.data[0] && r2.data[0].url;
+    }
+    if (!url) return showToast('暂无播放地址（可能是VIP/无版权）');
+    const ar = (s.ar || s.artists || []).map(a => a.name).join(' / ');
+    const cover = (s.al && s.al.picUrl) || (s.album && s.album.picUrl) || '';
+    mCurSong = { id: 'ncm_' + s.id, name: s.name, artist: ar, cover, isNcm: true };
+    ls.set(MUSIC_CUR_KEY, JSON.stringify(mCurSong));
+    if ($('mName')) $('mName').textContent = s.name || '—';
+    if ($('mArtist')) $('mArtist').textContent = ar || '—';
+    if ($('mCover')) $('mCover').style.backgroundImage = cover ? `url("${cover}")` : '';
+    if ($('mPlayer')) $('mPlayer').style.display = 'flex';
+    const a = $('mAudio');
+    if (a) {
+      a.src = url;
+      await a.play();
+      ls.set('home_playing', '1');
+      syncMPlayIcon(true);
+      updateChipStatus(true);
+    }
+  } catch {
+    showToast('播放失败，检查后端连接');
+  }
+};async function doNcmSearch() {
+  const kw = ($('ncmSearchInput').value || '').trim();
+  if (!kw) return showToast('请输入歌名或歌手');
+  $('ncmList').innerHTML = '<div class="ncm-tip">搜索中...</div>';
+  try {
+    const d = await (await fetch(ncmUrl('/cloudsearch', { keywords: kw, limit: 20 }))).json();
+    const list = (d.result && d.result.songs) || [];
+    renderNcmSongs(list);
+  } catch {
+    $('ncmList').innerHTML = '<div class="ncm-tip">连不上后端，请检查地址</div>';
+  }
+}
+if ($('ncmSearchBtn')) $('ncmSearchBtn').addEventListener('click', doNcmSearch);
+if ($('ncmSearchInput')) {
+  $('ncmSearchInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doNcmSearch();
+  });
+}
+
+if ($('ncmMyListBtn')) {
+  $('ncmMyListBtn').addEventListener('click', async () => {
+    let uid = ls.get('home_ncmUid');
+    if (!uid) {
+      try {
+        const acc = await (await fetch(ncmUrl('/user/account'))).json();
+        uid = acc.profile && acc.profile.userId ? String(acc.profile.userId) : '';
+        if (uid) ls.set('home_ncmUid', uid);
+      } catch {}
+    }
+    if (!uid) return showToast('请先扫码登录');
+    $('ncmList').innerHTML = '<div class="ncm-tip">加载歌单中...</div>';
+    try {
+      const pl = await (await fetch(ncmUrl('/user/playlist', { uid, limit: 20 }))).json();
+      const lists = pl.playlist || [];
+      if (!lists.length) {
+        $('ncmList').innerHTML = '<div class="ncm-tip">没有找到歌单</div>';
+        return;
+      }
+      $('ncmList').innerHTML = lists.map(p => `
+        <div class="m-song" onclick="openNcmPlaylist(${p.id})">
+          <div class="m-song-cover" style="${p.coverImgUrl ? `background-image:url('${p.coverImgUrl}')` : ''}"></div>
+          <div class="m-song-info">
+            <b>${esc(p.name)}</b>
+            <span>${p.trackCount || 0} 首</span>
+          </div>
+        </div>`).join('');
+    } catch {
+      $('ncmList').innerHTML = '<div class="ncm-tip">读取歌单失败</div>';
+    }
+  });
+}
+
+window.openNcmPlaylist = async id => {
+  $('ncmList').innerHTML = '<div class="ncm-tip">加载歌曲中...</div>';
+  try {
+    const d = await (await fetch(ncmUrl('/playlist/track/all', { id, limit: 50 }))).json();
+    renderNcmSongs(d.songs || []);
+  } catch {
+    $('ncmList').innerHTML = '<div class="ncm-tip">加载歌曲失败</div>';
+  }
+};
 function setNav(i) { dockItems.forEach((d,k) => d.classList.toggle('active', k === i)); }
 dockItems[0].addEventListener('click', () => { closePage('cardsPage'); closePage('setPage'); setNav(0); });
 dockItems[1].addEventListener('click', () => { closePage('setPage'); setNav(1); });
@@ -712,7 +1065,9 @@ function renderMsgs() {
       const refunded = m.status === 'refunded';
       const received = m.status === 'received';
       const label = refunded ? '已退还' : (received ? '已收款' : '转账给朋友');
-      const icon = refunded ? '×' : '⇄';
+      const icon = refunded
+        ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>'
+        : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 8l3 4 3-4M12 12v5M9 12.5h6M9 15h6"/></svg>';
       const click = (refunded || received) ? '' : `onclick="openTransfer(${idx})"`;
       content = `<div class="transfer${refunded?' refunded':''}" ${click}>
         <div class="tf-icon">${icon}</div>
@@ -749,7 +1104,7 @@ function renderMsgs() {
     }
     return `
       <div class="row ${m.from}" data-idx="${idx}" ontouchstart="startMsgHold(${idx},event)" ontouchend="clearMsgHold()" ontouchmove="clearMsgHold()" oncontextmenu="showMsgMenu(${idx},event);return false;">
-        <div class="ava"></div>
+        <div class="ava"${m.from === 'peer' ? ' onclick="onPeerAvaTap(event)"' : ''}></div>
         <div class="bwrap">
           ${qBlock}
           ${content}
@@ -827,6 +1182,68 @@ $('changePeerName').addEventListener('click', () => {
   if (n&&n.trim()) { $('peerName').textContent=n.trim(); ls.set(KEY.peerName,n.trim()); }
   $('chatMenu').classList.remove('show');
 });
+const PAT_MY_KEY = 'home_patMyText';
+const PAT_PEER_KEY = 'home_patPeerText';
+
+function getMyPatText() { return ls.get(PAT_MY_KEY) || '拍了拍对方的头'; }
+function getPeerPatText() { return ls.get(PAT_PEER_KEY) || '拍了拍你'; }
+
+$('editMyPat').addEventListener('click', () => {
+  $('chatMenu').classList.remove('show');
+  const val = prompt('修改你的拍一拍内容', getMyPatText());
+  if (val === null) return;
+  const txt = val.trim();
+  if (!txt) return showToast('内容不能为空');
+  ls.set(PAT_MY_KEY, txt);
+  showToast('已修改拍一拍');
+});
+
+$('editPeerPat').addEventListener('click', () => {
+  $('chatMenu').classList.remove('show');
+  const val = prompt('修改对方的拍一拍内容', getPeerPatText());
+  if (val === null) return;
+  const txt = val.trim();
+  if (!txt) return showToast('内容不能为空');
+  ls.set(PAT_PEER_KEY, txt);
+  showToast('已修改对方拍一拍');
+});
+
+let lastPeerAvaTap = 0;
+let lastPatRunAt = 0;
+window.onPeerAvaTap = e => {
+  if (e && e.stopPropagation) e.stopPropagation();
+  const now = Date.now();
+  if (now - lastPatRunAt < 250) return;
+  if (now - lastPeerAvaTap < 500) {
+    lastPeerAvaTap = 0;
+    lastPatRunAt = now;
+    patPeerNow();
+  } else {
+    lastPeerAvaTap = now;
+  }
+};
+
+function patPeerNow() {
+  addPatMsg('me', `你${getMyPatText()}`);
+  if (Math.random() * 100 < cfg.patProb) {
+    setTimeout(() => {
+      addPatMsg('peer', `${getPeerName()}${getPeerPatText()}`);
+    }, rand(800, 2200));
+  }
+}
+
+if ($('peerAva')) {
+  $('peerAva').addEventListener('click', window.onPeerAvaTap);
+  $('peerAva').addEventListener('dblclick', e => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const now = Date.now();
+    if (now - lastPatRunAt < 250) return;
+    lastPatRunAt = now;
+    lastPeerAvaTap = 0;
+    patPeerNow();
+  });
+}
+
 $('clearChat').addEventListener('click', () => {
   $('chatMenu').classList.remove('show');
   if (!confirm('确定清空聊天记录？')) return;
@@ -1084,11 +1501,23 @@ $('emojiBg').addEventListener('click', e => { if (e.target===$('emojiBg')) $('em
 
 $('addEmojiBtn').addEventListener('click', () => {
   const inp = document.createElement('input');
-  inp.type='file'; inp.accept='image/*';
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.multiple = true;
   inp.onchange = e => {
-    const file = e.target.files[0]; if (!file) return;
-    compressImage(file, 400, data => {
-      emojis.push(data); saveEmojis(); renderEmojiList(); showToast('已添加');
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    let done = 0;
+    files.forEach(file => {
+      compressImage(file, 400, data => {
+        emojis.push(data);
+        done++;
+        if (done === files.length) {
+          saveEmojis();
+          renderEmojiList();
+          showToast(`已添加 ${done} 个`);
+        }
+      });
     });
   };
   inp.click();
@@ -1355,24 +1784,26 @@ $('testBannerBtn').addEventListener('click', () => {
   showNotificationBanner(getPeerName(), '这是一条测试消息内容', imgMap.peer || '', true);
 });
 
-$('momentsPage').querySelector('.mm-back').addEventListener('click', () => {
-  closePage('momentsPage');
-  $('phone').classList.remove('chat-open');
-  setNav(0);
-});
-
-// 横幅点击进入聊天
+// 横幅点击进入聊天或朋友圈
 $('nbBanner').addEventListener('click', () => {
   const msg = $('nbMsg').textContent || '';
   $('nbBanner').classList.remove('show');
   if (msg === '发布了新动态' || msg === '赞了你的朋友圈' || msg === '评论了你的朋友圈' || msg === '回复了你的评论') {
+    closePage('chatPage');
+    closePage('musicPage');
+    closePage('cardsPage');
+    closePage('setPage');
     openPage('momentsPage');
-    $('phone').classList.add('chat-open');
+    syncDockHidden();
     try { renderMoments(); } catch(e) { console.error(e); }
   } else {
+    closePage('momentsPage');
+    closePage('musicPage');
+    closePage('cardsPage');
+    closePage('setPage');
     renderMsgs();
     openPage('chatPage');
-    $('phone').classList.add('chat-open');
+    syncDockHidden();
   }
 });
 // ===== 气泡文字自定义 =====

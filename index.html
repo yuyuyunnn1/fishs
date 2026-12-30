@@ -134,6 +134,8 @@
         <div id="changePeerAva">更换对方头像</div>
         <div id="changePeerName">更改对方名称</div>
         <div id="changeChatBg">更换聊天背景</div>
+        <div id="editMyPat">修改我的拍一拍</div>
+        <div id="editPeerPat">修改对方拍一拍</div>
         <div id="clearChat" style="color:#e55">清空聊天记录</div>
       </div>
       <div class="call-banner" id="callBanner">
@@ -185,16 +187,12 @@
           <span>通话</span>
         </div>
         <div class="pp-item" data-act="transfer">
-          <div class="pp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6"/><path d="M7 11l5-5 5 5"/><path d="M5 21h14"/></svg></div>
+          <div class="pp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 8l3 4 3-4M12 12v5M9 12.5h6M9 15h6"/></svg></div>
           <span>转账</span>
         </div>
         <div class="pp-item" data-act="emoji">
           <div class="pp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="#888"/><circle cx="15" cy="10" r="1" fill="#888"/><path d="M8.5 14.5a4 4 0 007 0"/></svg></div>
           <span>表情包</span>
-        </div>
-        <div class="pp-item" data-act="pat">
-          <div class="pp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg></div>
-          <span>拍一拍</span>
         </div>
         <div class="pp-item" data-act="choice">
           <div class="pp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M9 15.5l.8-2.7 5-5 2 2-5 5-2.8.7z"/></svg></div>
@@ -492,41 +490,65 @@
       </div>
     </div>
   </div>
-
-  <!-- ===== 网易云播放器页 ===== -->
-  <div class="page" id="musicPage" style="background:#f7f7f7">
-    <div class="p-head">
-      <button class="back" data-close="musicPage">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2"><path d="M15 5l-7 7 7 7"/></svg>
-      </button>
-      <h3>网易云</h3>
-    </div>
-    <div class="p-body" style="padding-top:8px">
-      <div class="cl-search" style="margin:0 0 14px">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-        <input id="mSearchInput" placeholder="搜索歌曲 / 歌手">
-      </div>
-      <div id="mResultList" style="display:flex;flex-direction:column;gap:8px"></div>
-    </div>
-    <div class="m-player" id="mPlayer" style="display:none">
-      <div class="m-cover" id="mCover"></div>
-      <div class="m-info">
-        <div class="m-name" id="mName"></div>
-        <div class="m-artist" id="mArtist"></div>
-      </div>
-      <button class="m-btn" id="mPlayBtn">
-        <svg id="mPlayIcon" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
-      </button>
-    </div>
-    <audio id="mAudio"></audio>
+<!-- ===== 网易云播放器页 ===== -->
+<div class="page" id="musicPage" style="background:#f7f7f7">
+  <div class="p-head">
+    <button class="back" data-close="musicPage">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h3>音乐库</h3>
   </div>
+  <div class="p-body" style="padding:12px 14px 100px; display:flex; flex-direction:column; gap:10px">
+    <!-- 网易云连接卡片 -->
+    <div class="ncm-box">
+      <div class="ncm-row">
+        <input type="text" id="ncmApiInput" class="ncm-inp" placeholder="API 地址，如 http://localhost:3000">
+        <button class="ncm-btn" id="ncmSaveApiBtn">保存</button>
+      </div>
+      <div class="ncm-row">
+        <button class="ncm-btn" id="ncmLoginBtn" style="flex:1">扫码登录网易云</button>
+        <button class="ncm-btn ghost" id="ncmMyListBtn" style="flex:1">我的歌单</button>
+      </div>
+      <div id="ncmStatus" class="ncm-tip">未登录</div>
+      <div id="ncmQrBox" class="ncm-qr" style="display:none"></div>
+      <div class="ncm-row">
+        <input type="text" id="ncmSearchInput" class="ncm-inp" placeholder="搜网易云歌曲 / 歌手">
+        <button class="ncm-btn" id="ncmSearchBtn">搜索</button>
+      </div>
+      <div id="ncmList"></div>
+    </div>
 
-  <input type="file" id="filePicker" accept="image/*" style="display:none">
-  <input type="file" id="bgPicker" accept="image/*" style="display:none">
-  <input type="file" id="importPicker" accept=".json,.txt" style="display:none">
-  <input type="file" id="restorePicker" accept=".json" style="display:none">
-  <div class="toast" id="toast"></div>
+    <!-- 原有本地上传按钮 -->
+    <label class="m-upload-btn" id="mUploadLabel">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      上传 MP3 文件
+      <input type="file" id="mFilePicker" accept="audio/*,.mp3,.m4a,.wav,.flac" multiple style="display:none">
+    </label>
+    <!-- 歌曲列表 -->
+    <div id="mSongList"></div>
+  </div>
+  <!-- 底部播放器 -->
+  <div class="m-player" id="mPlayer" style="display:none">
+    <div class="m-cover" id="mCover"></div>
+    <div class="m-info">
+      <div class="m-name" id="mName">—</div>
+      <div class="m-artist" id="mArtist">—</div>
+    </div>
+    <button class="m-btn" id="mPlayBtn">
+      <svg id="mPlayIcon" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
+    </button>
+  </div>
+  <audio id="mAudio"></audio>
 </div>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<input type="file" id="filePicker" accept="image/*" style="display:none">
+<input type="file" id="importPicker" accept=".json,.txt" style="display:none">
+<input type="file" id="bgPicker" accept="image/*" style="display:none">
+<input type="file" id="restorePicker" accept=".json" style="display:none">
+
 <script src="app.js"></script>
 </body>
 </html>
